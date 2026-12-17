@@ -1,0 +1,211 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f5ef">
+<title>MiamGo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f7f5ef;color:#292b25}
+header{padding:25px 20px 15px;background:#fff}
+h1{margin:0;color:#55734c;font-size:30px}
+header p{margin:6px 0 0;color:#777}
+nav{display:flex;background:#fff;border-top:1px solid #eee;position:sticky;top:0;z-index:2}
+nav button{flex:1;padding:15px 4px;border:0;background:white;color:#777;font-size:14px}
+nav button.active{color:#55734c;border-bottom:3px solid #55734c;font-weight:bold}
+main{max-width:650px;margin:auto;padding:18px}
+section{display:none}
+section.active{display:block}
+h2{font-size:21px;margin:8px 0 16px}
+h3{font-size:16px;margin:18px 0 8px}
+.card{background:white;border-radius:14px;padding:15px;margin-bottom:12px;box-shadow:0 2px 8px #00000008}
+input,textarea,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;font:inherit;margin:5px 0 12px;background:white}
+textarea{min-height:90px;resize:vertical}
+button.action{background:#55734c;color:white;border:0;border-radius:9px;padding:12px 16px;font-weight:bold}
+button.secondary{background:#edf1e9;color:#405b38;border:0;border-radius:9px;padding:9px 12px}
+button.danger{background:#fae9e6;color:#9a4034;border:0;border-radius:9px;padding:9px 12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
+.item input{width:auto;margin:3px 0}
+.item span{flex:1}
+.checked{text-decoration:line-through;color:#999}
+.small{font-size:13px;color:#777}
+.tag{font-size:12px;background:#edf1e9;color:#55734c;padding:4px 8px;border-radius:20px}
+.empty{color:#888;text-align:center;padding:25px}
+</style>
+</head>
+<body>
+<header>
+<h1>MiamGo</h1>
+<p>On s'organise, on cuisine, on profite.</p>
+</header>
+<nav>
+<button class="active" data-tab="recipes">Recettes</button>
+<button data-tab="planning">Planning</button>
+<button data-tab="shopping">Courses</button>
+</nav>
+<main>
+<section id="recipes" class="active">
+<h2>Nos recettes</h2>
+<div class="card">
+<h3>Ajouter une recette</h3>
+<input id="recipeName" placeholder="Nom de la recette">
+<textarea id="recipeIngredients" placeholder="Ingrédients (un par ligne)&#10;Exemple :&#10;2 courgettes&#10;300 g de poulet&#10;200 g de riz"></textarea>
+<button class="action" onclick="addRecipe()">Ajouter la recette</button>
+</div>
+<div id="recipeList"></div>
+</section>
+
+<section id="planning">
+<h2>Notre planning de la semaine</h2>
+<div id="weekPlan"></div>
+</section>
+
+<section id="shopping">
+<h2>Liste de courses</h2>
+<div class="card">
+<h3>Ajouter un produit</h3>
+<input id="newProduct" placeholder="Ex. : Bananes, dentifrice...">
+<select id="newCategory">
+<option>Fruits et légumes</option><option>Viande et poisson</option>
+<option>Produits frais</option><option>Épicerie</option>
+<option>Boulangerie</option><option>Hygiène</option>
+<option>Maison et entretien</option><option>Autres</option>
+</select>
+<button class="action" onclick="addProduct()">Ajouter</button>
+</div>
+<div class="card">
+<h3>Produits du quotidien</h3>
+<div id="presets"></div>
+</div>
+<div id="shoppingList"></div>
+<div class="actions">
+<button class="secondary" onclick="generateShopping()">Générer depuis le planning</button>
+<button class="danger" onclick="clearChecked()">Supprimer les articles cochés</button>
+</div>
+</section>
+</main>
+<script>
+const days=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+const presets=[
+["Papier toilette","Hygiène"],["Dentifrice","Hygiène"],
+["Gel douche","Hygiène"],["Shampoing","Hygiène"],
+["Déodorant","Hygiène"],["Coton","Hygiène"],
+["Lessive","Maison et entretien"],["Liquide vaisselle","Maison et entretien"],
+["Éponges","Maison et entretien"],["Sacs-poubelle","Maison et entretien"],
+["Essuie-tout","Maison et entretien"],["Produit ménager","Maison et entretien"]
+];
+let recipes=JSON.parse(localStorage.getItem("mg_recipes")||"[]");
+let plan=JSON.parse(localStorage.getItem("mg_plan")||"{}");
+let shopping=JSON.parse(localStorage.getItem("mg_shopping")||"[]");
+
+function save(){
+localStorage.setItem("mg_recipes",JSON.stringify(recipes));
+localStorage.setItem("mg_plan",JSON.stringify(plan));
+localStorage.setItem("mg_shopping",JSON.stringify(shopping));
+}
+function showTab(id){
+document.querySelectorAll("section").forEach(s=>s.classList.toggle("active",s.id===id));
+document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+function addRecipe(){
+let name=document.getElementById("recipeName").value.trim();
+let ingredients=document.getElementById("recipeIngredients").value.split("\n").map(x=>x.replace(/^[-•*]\s*/,"").trim()).filter(Boolean);
+if(!name)return alert("Ajoute un nom de recette.");
+recipes.push({id:Date.now(),name,ingredients});
+document.getElementById("recipeName").value="";
+document.getElementById("recipeIngredients").value="";
+save();render();
+}
+function deleteRecipe(id){
+if(!confirm("Supprimer cette recette ?"))return;
+recipes=recipes.filter(r=>r.id!==id);save();render();
+}
+function renderRecipes(){
+let el=document.getElementById("recipeList");
+el.innerHTML=recipes.length?"":"<p class='empty'>Aucune recette pour le moment.</p>";
+recipes.forEach(r=>{
+let d=document.createElement("div");d.className="card";
+let title=document.createElement("strong");title.textContent=r.name;d.append(title);
+let p=document.createElement("p");p.className="small";p.textContent=r.ingredients.join(" · ");d.append(p);
+let actions=document.createElement("div");actions.className="actions";
+let del=document.createElement("button");del.className="danger";del.textContent="Supprimer";del.onclick=()=>deleteRecipe(r.id);
+actions.append(del);d.append(actions);el.append(d);
+});
+}
+function renderPlan(){
+let el=document.getElementById("weekPlan");el.innerHTML="";
+days.forEach(day=>{
+let card=document.createElement("div");card.className="card";
+let label=document.createElement("strong");label.textContent=day;card.append(label);
+let select=document.createElement("select");
+let empty=document.createElement("option");empty.value="";empty.textContent="Choisir une recette";select.append(empty);
+recipes.forEach(r=>{let o=document.createElement("option");o.value=r.id;o.textContent=r.name;select.append(o)});
+select.value=plan[day]||"";
+select.onchange=()=>{plan[day]=select.value;save()};
+card.append(select);el.append(card);
+});
+}
+function addProduct(name,category){
+name=name||document.getElementById("newProduct").value.trim();
+category=category||document.getElementById("newCategory").value;
+if(!name)return;
+shopping.push({id:Date.now()+Math.random(),name,category,checked:false});
+document.getElementById("newProduct").value="";
+save();renderShopping();
+}
+function renderPresets(){
+let el=document.getElementById("presets");el.innerHTML="";
+presets.forEach(([name,cat])=>{
+let b=document.createElement("button");b.className="secondary";b.style.margin="3px";b.textContent="+ "+name;
+b.onclick=()=>addProduct(name,cat);el.append(b);
+});
+}
+function renderShopping(){
+let el=document.getElementById("shoppingList");el.innerHTML="";
+let categories=[...new Set(shopping.map(x=>x.category))];
+if(!shopping.length){el.innerHTML="<p class='empty'>Ta liste est vide pour le moment.</p>";return}
+categories.forEach(cat=>{
+let card=document.createElement("div");card.className="card";
+let h=document.createElement("h3");h.textContent=cat;card.append(h);
+shopping.filter(x=>x.category===cat).forEach(item=>{
+let row=document.createElement("label");row.className="item";
+let cb=document.createElement("input");cb.type="checkbox";cb.checked=item.checked;
+cb.onchange=()=>{item.checked=cb.checked;save();renderShopping()};
+let span=document.createElement("span");span.textContent=item.name; if(item.checked)span.className="checked";
+row.append(cb,span);card.append(row);
+});
+el.append(card);
+});
+}
+function generateShopping(){
+let added=0;
+days.forEach(day=>{
+let r=recipes.find(x=>String(x.id)===String(plan[day]));
+if(r)r.ingredients.forEach(ingredient=>{
+let exists=shopping.some(x=>x.name.toLowerCase()===ingredient.toLowerCase());
+if(!exists){shopping.push({id:Date.now()+Math.random(),name:ingredient,category:guessCategory(ingredient),checked:false});added++}
+});
+});
+save();renderShopping();alert(added+" article(s) ajouté(s) à la liste.");
+}
+function guessCategory(s){
+let t=s.toLowerCase();
+if(/poulet|boeuf|bœuf|porc|saucisse|jambon|viande|poisson|thon/.test(t))return "Viande et poisson";
+if(/lait|crème|creme|beurre|yaourt|fromage|oeuf|œuf/.test(t))return "Produits frais";
+if(/courgette|carotte|tomate|oignon|poireau|pomme|banane|salade|chou|patate|aubergine|poivron/.test(t))return "Fruits et légumes";
+if(/pain|baguette/.test(t))return "Boulangerie";
+return "Épicerie";
+}
+function clearChecked(){
+shopping=shopping.filter(x=>!x.checked);save();renderShopping();
+}
+function render(){renderRecipes();renderPlan();renderShopping();renderPresets()}
+render();
+</script>
+</body>
+</html>
