@@ -33,6 +33,16 @@ button.danger{background:#fae9e6;color:#9a4034;border:0;border-radius:9px;paddin
 .checked{text-decoration:line-through;color:#999}
 .small{font-size:13px;color:#777}
 .empty{color:#888;text-align:center;padding:25px}
+details.add-menu{background:white;border-radius:14px;margin-bottom:16px;box-shadow:0 2px 8px #00000008}
+details.add-menu summary{padding:16px;font-weight:bold;color:#55734c;cursor:pointer;list-style:none}
+details.add-menu summary:after{content:"＋";float:right}
+details.add-menu[open] summary:after{content:"−"}
+.add-content{padding:0 15px 15px}
+.recipe-choice{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee}
+.recipe-choice input{width:20px;height:20px;margin:0;flex-shrink:0}
+.recipe-choice label{flex:1}
+.recipe-choice strong{display:block}
+.recipe-choice .small{display:block;margin-top:4px}
 </style>
 </head>
 <body>
@@ -48,18 +58,31 @@ button.danger{background:#fae9e6;color:#9a4034;border:0;border-radius:9px;paddin
 <main>
 <section id="recipes" class="active">
 <h2>Nos recettes</h2>
-<div class="card">
-<h3>Ajouter une recette</h3>
+
+<details class="add-menu">
+<summary>Ajouter une recette</summary>
+<div class="add-content">
 <input id="recipeName" placeholder="Nom de la recette">
-<textarea id="recipeIngredients" placeholder="Ingrédients (un par ligne)&#10;Exemple :&#10;2 courgettes&#10;300 g de poulet&#10;200 g de riz"></textarea>
+<textarea id="recipeIngredients" placeholder="Ingrédients (un par ligne)"></textarea>
 <button class="action" onclick="addRecipe()">Ajouter la recette</button>
 </div>
+</details>
+
+<div class="card">
+<h3>Sélectionner des recettes</h3>
+<p class="small">Coche les recettes dont tu veux ajouter les ingrédients aux courses.</p>
 <div id="recipeList"></div>
+<div class="actions">
+<button class="action" onclick="validateSelection()">Valider la sélection</button>
+</div>
+</div>
 </section>
+
 <section id="planning">
 <h2>Notre planning de la semaine</h2>
 <div id="weekPlan"></div>
 </section>
+
 <section id="shopping">
 <h2>Liste de courses</h2>
 <div class="card">
@@ -84,6 +107,7 @@ button.danger{background:#fae9e6;color:#9a4034;border:0;border-radius:9px;paddin
 </div>
 </section>
 </main>
+
 <script>
 const days=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 
@@ -109,9 +133,8 @@ const presets=[
 let recipes=JSON.parse(localStorage.getItem("mg_recipes")||"[]");
 let plan=JSON.parse(localStorage.getItem("mg_plan")||"{}");
 let shopping=JSON.parse(localStorage.getItem("mg_shopping")||"[]");
+let selectedRecipes=JSON.parse(localStorage.getItem("mg_selected_recipes")||"[]");
 
-// Ajoute les recettes de départ une seule fois,
-// sans supprimer les recettes déjà présentes.
 if(!localStorage.getItem("mg_default_recipes_added")){
   defaultRecipes.forEach(name=>{
     if(!recipes.some(r=>r.name.toLowerCase()===name.toLowerCase())){
@@ -126,6 +149,7 @@ function save(){
   localStorage.setItem("mg_recipes",JSON.stringify(recipes));
   localStorage.setItem("mg_plan",JSON.stringify(plan));
   localStorage.setItem("mg_shopping",JSON.stringify(shopping));
+  localStorage.setItem("mg_selected_recipes",JSON.stringify(selectedRecipes));
 }
 
 function showTab(id){
@@ -141,27 +165,71 @@ function addRecipe(){
   recipes.push({id:Date.now(),name,ingredients});
   document.getElementById("recipeName").value="";
   document.getElementById("recipeIngredients").value="";
+  document.querySelector(".add-menu").open=false;
   save();render();
 }
 
 function deleteRecipe(id){
   if(!confirm("Supprimer cette recette ?"))return;
-  recipes=recipes.filter(r=>r.id!==id);save();render();
+  recipes=recipes.filter(r=>r.id!==id);
+  selectedRecipes=selectedRecipes.filter(x=>x!==id);
+  save();render();
+}
+
+function toggleRecipe(id,checked){
+  if(checked){
+    if(!selectedRecipes.includes(id))selectedRecipes.push(id);
+  }else{
+    selectedRecipes=selectedRecipes.filter(x=>x!==id);
+  }
+  save();
 }
 
 function renderRecipes(){
   let el=document.getElementById("recipeList");
-  el.innerHTML=recipes.length?"":"<p class='empty'>Aucune recette pour le moment.</p>";
+  el.innerHTML="";
+  if(!recipes.length){
+    el.innerHTML="<p class='empty'>Aucune recette pour le moment.</p>";
+    return;
+  }
   recipes.forEach(r=>{
-    let d=document.createElement("div");d.className="card";
-    let title=document.createElement("strong");title.textContent=r.name;d.append(title);
-    let p=document.createElement("p");p.className="small";
-    p.textContent=r.ingredients.length?r.ingredients.join(" · "):"Ingrédients à compléter";
-    d.append(p);
-    let actions=document.createElement("div");actions.className="actions";
-    let del=document.createElement("button");del.className="danger";del.textContent="Supprimer";del.onclick=()=>deleteRecipe(r.id);
-    actions.append(del);d.append(actions);el.append(d);
+    let row=document.createElement("div");row.className="recipe-choice";
+    let cb=document.createElement("input");
+    cb.type="checkbox";
+    cb.checked=selectedRecipes.includes(r.id);
+    cb.onchange=()=>toggleRecipe(r.id,cb.checked);
+    let label=document.createElement("label");
+    let title=document.createElement("strong");title.textContent=r.name;
+    let info=document.createElement("span");info.className="small";
+    info.textContent=r.ingredients.length?r.ingredients.join(" · "):"Ingrédients à compléter";
+    label.append(title,info);
+    row.append(cb,label);
+    let del=document.createElement("button");del.className="danger";del.textContent="Supprimer";
+    del.onclick=()=>deleteRecipe(r.id);
+    row.append(del);
+    el.append(row);
   });
+}
+
+function validateSelection(){
+  let chosen=recipes.filter(r=>selectedRecipes.includes(r.id));
+  if(!chosen.length)return alert("Sélectionne au moins une recette.");
+  let added=0,withoutIngredients=0;
+  chosen.forEach(r=>{
+    if(!r.ingredients.length){withoutIngredients++;return}
+    r.ingredients.forEach(ingredient=>{
+      let exists=shopping.some(x=>x.name.toLowerCase()===ingredient.toLowerCase());
+      if(!exists){
+        shopping.push({id:Date.now()+Math.random(),name:ingredient,category:guessCategory(ingredient),checked:false});
+        added++;
+      }
+    });
+  });
+  selectedRecipes=[];
+  save();render();
+  let message=added+" article(s) ajouté(s) à la liste de courses.";
+  if(withoutIngredients)message+=" "+withoutIngredients+" recette(s) sélectionnée(s) n'ont pas encore d'ingrédients.";
+  alert(message);
 }
 
 function renderPlan(){
