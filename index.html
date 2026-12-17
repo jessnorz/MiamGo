@@ -21,11 +21,12 @@ section.active{display:block}
 h2{font-size:21px;margin:8px 0 16px}
 h3{font-size:16px;margin:18px 0 8px}
 .card{background:white;border-radius:14px;padding:15px;margin-bottom:12px;box-shadow:0 2px 8px #00000008}
-input,textarea,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;font:inherit;margin:5px 0 12px;background:white}
-textarea{min-height:90px;resize:vertical}
+input,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;font:inherit;margin:5px 0 12px;background:white}
 button.action{background:#55734c;color:white;border:0;border-radius:9px;padding:12px 16px;font-weight:bold}
 button.secondary{background:#edf1e9;color:#405b38;border:0;border-radius:9px;padding:9px 12px}
 button.danger{background:#fae9e6;color:#9a4034;border:0;border-radius:9px;padding:9px 12px}
+button.icon-button{border:0;background:transparent;color:#55734c;font-size:21px;padding:5px;cursor:pointer}
+button.trash{color:#a3483b}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
 .item input{width:auto;margin:3px 0}
@@ -38,11 +39,23 @@ details.add-menu summary{padding:16px;font-weight:bold;color:#55734c;cursor:poin
 details.add-menu summary:after{content:"＋";float:right}
 details.add-menu[open] summary:after{content:"−"}
 .add-content{padding:0 15px 15px}
-.recipe-choice{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee}
-.recipe-choice input{width:20px;height:20px;margin:0;flex-shrink:0}
-.recipe-choice label{flex:1}
-.recipe-choice strong{display:block}
-.recipe-choice .small{display:block;margin-top:4px}
+.recipe-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.recipe-heading h3{margin:0;font-size:16px}
+.recipe-heading button{font-size:13px;padding:10px}
+.recipe-row{display:flex;align-items:center;gap:9px;padding:11px 0;border-bottom:1px solid #eee}
+.recipe-row:last-child{border-bottom:0}
+.recipe-row input[type=checkbox]{width:19px;height:19px;margin:0;flex-shrink:0}
+.recipe-name{flex:1;font-weight:600;line-height:1.35}
+.recipe-tools{display:flex;align-items:center;gap:3px}
+.recipe-tools button{font-size:19px}
+.ingredient-row{display:flex;align-items:center;gap:8px;margin:7px 0}
+.ingredient-row input{margin:0;flex:1}
+.ingredient-row button{border:0;background:transparent;color:#a3483b;font-size:20px;padding:5px}
+.modal-backdrop{display:none;position:fixed;inset:0;background:#0008;z-index:10;align-items:center;justify-content:center;padding:15px}
+.modal-backdrop.open{display:flex}
+.modal{background:#fff;border-radius:17px;padding:20px;width:100%;max-width:480px;max-height:85vh;overflow:auto}
+.modal h2{margin:0 0 15px}
+.modal-footer{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
 </style>
 </head>
 <body>
@@ -50,11 +63,13 @@ details.add-menu[open] summary:after{content:"−"}
 <h1>MiamGo</h1>
 <p>On s'organise, on cuisine, on profite.</p>
 </header>
+
 <nav>
 <button class="active" data-tab="recipes">Recettes</button>
 <button data-tab="planning">Planning</button>
 <button data-tab="shopping">Courses</button>
 </nav>
+
 <main>
 <section id="recipes" class="active">
 <h2>Nos recettes</h2>
@@ -62,19 +77,16 @@ details.add-menu[open] summary:after{content:"−"}
 <details class="add-menu">
 <summary>Ajouter une recette</summary>
 <div class="add-content">
-<input id="recipeName" placeholder="Nom de la recette">
-<textarea id="recipeIngredients" placeholder="Ingrédients (un par ligne)"></textarea>
-<button class="action" onclick="addRecipe()">Ajouter la recette</button>
+<button class="action" onclick="openRecipeModal()">Créer une recette</button>
 </div>
 </details>
 
 <div class="card">
-<h3>Sélectionner des recettes</h3>
-<p class="small">Coche les recettes dont tu veux ajouter les ingrédients aux courses.</p>
-<div id="recipeList"></div>
-<div class="actions">
+<div class="recipe-heading">
+<h3>Sélectionner les recettes</h3>
 <button class="action" onclick="validateSelection()">Valider la sélection</button>
 </div>
+<div id="recipeList"></div>
 </div>
 </section>
 
@@ -108,6 +120,21 @@ details.add-menu[open] summary:after{content:"−"}
 </section>
 </main>
 
+<div class="modal-backdrop" id="recipeModal">
+<div class="modal">
+<h2 id="modalTitle">Nouvelle recette</h2>
+<label for="modalRecipeName">Nom de la recette</label>
+<input id="modalRecipeName" placeholder="Ex. : Gratin de légumes">
+<h3>Ingrédients</h3>
+<div id="ingredientFields"></div>
+<button class="secondary" onclick="addIngredientField()">+ Ajouter un ingrédient</button>
+<div class="modal-footer">
+<button class="secondary" onclick="closeRecipeModal()">Annuler</button>
+<button class="action" onclick="saveRecipeModal()">Enregistrer</button>
+</div>
+</div>
+</div>
+
 <script>
 const days=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 
@@ -134,6 +161,7 @@ let recipes=JSON.parse(localStorage.getItem("mg_recipes")||"[]");
 let plan=JSON.parse(localStorage.getItem("mg_plan")||"{}");
 let shopping=JSON.parse(localStorage.getItem("mg_shopping")||"[]");
 let selectedRecipes=JSON.parse(localStorage.getItem("mg_selected_recipes")||"[]");
+let editingRecipeId=null;
 
 if(!localStorage.getItem("mg_default_recipes_added")){
   defaultRecipes.forEach(name=>{
@@ -142,8 +170,9 @@ if(!localStorage.getItem("mg_default_recipes_added")){
     }
   });
   localStorage.setItem("mg_default_recipes_added","true");
-  localStorage.setItem("mg_recipes",JSON.stringify(recipes));
 }
+
+recipes=recipes.map(r=>({...r,ingredients:Array.isArray(r.ingredients)?r.ingredients:[]}));
 
 function save(){
   localStorage.setItem("mg_recipes",JSON.stringify(recipes));
@@ -158,22 +187,55 @@ function showTab(id){
 }
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
-function addRecipe(){
-  let name=document.getElementById("recipeName").value.trim();
-  let ingredients=document.getElementById("recipeIngredients").value.split("\n").map(x=>x.replace(/^[-•*]\s*/,"").trim()).filter(Boolean);
-  if(!name)return alert("Ajoute un nom de recette.");
-  recipes.push({id:Date.now(),name,ingredients});
-  document.getElementById("recipeName").value="";
-  document.getElementById("recipeIngredients").value="";
-  document.querySelector(".add-menu").open=false;
-  save();render();
+function openRecipeModal(id=null){
+  editingRecipeId=id;
+  let recipe=recipes.find(r=>r.id===id);
+  document.getElementById("modalTitle").textContent=recipe?"Modifier la recette":"Nouvelle recette";
+  document.getElementById("modalRecipeName").value=recipe?recipe.name:"";
+  document.getElementById("ingredientFields").innerHTML="";
+  if(recipe && recipe.ingredients.length){
+    recipe.ingredients.forEach(ingredient=>addIngredientField(ingredient));
+  }else{
+    addIngredientField();
+  }
+  document.getElementById("recipeModal").classList.add("open");
 }
 
-function deleteRecipe(id){
-  if(!confirm("Supprimer cette recette ?"))return;
-  recipes=recipes.filter(r=>r.id!==id);
-  selectedRecipes=selectedRecipes.filter(x=>x!==id);
-  save();render();
+function closeRecipeModal(){
+  document.getElementById("recipeModal").classList.remove("open");
+  editingRecipeId=null;
+}
+
+function addIngredientField(value=""){
+  let row=document.createElement("div");
+  row.className="ingredient-row";
+  let input=document.createElement("input");
+  input.placeholder="Ex. : 2 courgettes";
+  input.value=value;
+  input.className="ingredient-input";
+  let del=document.createElement("button");
+  del.type="button";
+  del.textContent="×";
+  del.title="Retirer cet ingrédient";
+  del.onclick=()=>row.remove();
+  row.append(input,del);
+  document.getElementById("ingredientFields").append(row);
+  input.focus();
+}
+
+function saveRecipeModal(){
+  let name=document.getElementById("modalRecipeName").value.trim();
+  let ingredients=[...document.querySelectorAll(".ingredient-input")]
+    .map(input=>input.value.trim()).filter(Boolean);
+  if(!name)return alert("Ajoute un nom de recette.");
+
+  if(editingRecipeId!==null){
+    let recipe=recipes.find(r=>r.id===editingRecipeId);
+    if(recipe){recipe.name=name;recipe.ingredients=ingredients;}
+  }else{
+    recipes.push({id:Date.now()+Math.random(),name,ingredients});
+  }
+  save();render();closeRecipeModal();
 }
 
 function toggleRecipe(id,checked){
@@ -182,31 +244,54 @@ function toggleRecipe(id,checked){
   }else{
     selectedRecipes=selectedRecipes.filter(x=>x!==id);
   }
-  save();
+  save();renderRecipes();
+}
+
+function deleteRecipe(id){
+  if(!selectedRecipes.includes(id))return;
+  if(!confirm("Supprimer cette recette définitivement ?"))return;
+  recipes=recipes.filter(r=>r.id!==id);
+  selectedRecipes=selectedRecipes.filter(x=>x!==id);
+  save();render();
 }
 
 function renderRecipes(){
-  let el=document.getElementById("recipeList");
-  el.innerHTML="";
+  let el=document.getElementById("recipeList");el.innerHTML="";
   if(!recipes.length){
     el.innerHTML="<p class='empty'>Aucune recette pour le moment.</p>";
     return;
   }
   recipes.forEach(r=>{
-    let row=document.createElement("div");row.className="recipe-choice";
+    let row=document.createElement("div");row.className="recipe-row";
+
+    let edit=document.createElement("button");
+    edit.className="icon-button";
+    edit.textContent="✎";
+    edit.title="Modifier la recette";
+    edit.onclick=()=>openRecipeModal(r.id);
+
     let cb=document.createElement("input");
     cb.type="checkbox";
     cb.checked=selectedRecipes.includes(r.id);
     cb.onchange=()=>toggleRecipe(r.id,cb.checked);
-    let label=document.createElement("label");
-    let title=document.createElement("strong");title.textContent=r.name;
-    let info=document.createElement("span");info.className="small";
-    info.textContent=r.ingredients.length?r.ingredients.join(" · "):"Ingrédients à compléter";
-    label.append(title,info);
-    row.append(cb,label);
-    let del=document.createElement("button");del.className="danger";del.textContent="Supprimer";
-    del.onclick=()=>deleteRecipe(r.id);
-    row.append(del);
+
+    let name=document.createElement("span");
+    name.className="recipe-name";
+    name.textContent=r.name;
+
+    let tools=document.createElement("div");
+    tools.className="recipe-tools";
+
+    if(selectedRecipes.includes(r.id)){
+      let del=document.createElement("button");
+      del.className="icon-button trash";
+      del.textContent="♲";
+      del.title="Supprimer la recette sélectionnée";
+      del.onclick=()=>deleteRecipe(r.id);
+      tools.append(del);
+    }
+
+    row.append(edit,cb,name,tools);
     el.append(row);
   });
 }
@@ -215,8 +300,9 @@ function validateSelection(){
   let chosen=recipes.filter(r=>selectedRecipes.includes(r.id));
   if(!chosen.length)return alert("Sélectionne au moins une recette.");
   let added=0,withoutIngredients=0;
+
   chosen.forEach(r=>{
-    if(!r.ingredients.length){withoutIngredients++;return}
+    if(!r.ingredients.length){withoutIngredients++;return;}
     r.ingredients.forEach(ingredient=>{
       let exists=shopping.some(x=>x.name.toLowerCase()===ingredient.toLowerCase());
       if(!exists){
@@ -225,10 +311,11 @@ function validateSelection(){
       }
     });
   });
+
   selectedRecipes=[];
   save();render();
   let message=added+" article(s) ajouté(s) à la liste de courses.";
-  if(withoutIngredients)message+=" "+withoutIngredients+" recette(s) sélectionnée(s) n'ont pas encore d'ingrédients.";
+  if(withoutIngredients)message+=" "+withoutIngredients+" recette(s) n'ont pas encore d'ingrédients.";
   alert(message);
 }
 
@@ -266,7 +353,7 @@ function renderPresets(){
 function renderShopping(){
   let el=document.getElementById("shoppingList");el.innerHTML="";
   let categories=[...new Set(shopping.map(x=>x.category))];
-  if(!shopping.length){el.innerHTML="<p class='empty'>Ta liste est vide pour le moment.</p>";return}
+  if(!shopping.length){el.innerHTML="<p class='empty'>Ta liste est vide pour le moment.</p>";return;}
   categories.forEach(cat=>{
     let card=document.createElement("div");card.className="card";
     let h=document.createElement("h3");h.textContent=cat;card.append(h);
@@ -287,7 +374,7 @@ function generateShopping(){
     let r=recipes.find(x=>String(x.id)===String(plan[day]));
     if(r)r.ingredients.forEach(ingredient=>{
       let exists=shopping.some(x=>x.name.toLowerCase()===ingredient.toLowerCase());
-      if(!exists){shopping.push({id:Date.now()+Math.random(),name:ingredient,category:guessCategory(ingredient),checked:false});added++}
+      if(!exists){shopping.push({id:Date.now()+Math.random(),name:ingredient,category:guessCategory(ingredient),checked:false});added++;}
     });
   });
   save();renderShopping();alert(added+" article(s) ajouté(s) à la liste.");
@@ -309,6 +396,7 @@ function clearChecked(){
 function render(){
   renderRecipes();renderPlan();renderShopping();renderPresets();
 }
+
 render();
 </script>
 </body>
